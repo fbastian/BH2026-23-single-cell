@@ -11,7 +11,7 @@ import scanpy as sc
 # CONFIGURATION
 # ============================================================
 
-ROOT = Path("path/to/WP2")
+ROOT = Path(__file__).resolve().parents[1]  # the WP2 folder (this script is in WP2/scripts/)
 
 RAW = ROOT / "refs" / "raw"
 OUT = ROOT / "refs" / "samap"
@@ -22,19 +22,23 @@ MAPS.mkdir(parents=True, exist_ok=True)
 
 
 # ------------------------------------------------------------
-# MODIFY ONLY THESE PATH
+# EDIT ONLY THESE PATHS: the original (unmodified) H5AD files
 # ------------------------------------------------------------
 
-HUMAN_H5AD = Path(
-    "/PATH/to/raw_h5ad_folder/adata_skm_lineage_20210916.h5ad"
+# Raw human dataset analysed by SAMap (36,601 genes, 10x GRCh38-2020-A = GENCODE v32).
+# Not adata_skm_lineage_20210916.h5ad, which is an older version of the dataset.
+RAW_H5AD_DIR = Path("path/to/raw_h5ad")
+
+HUMAN_H5AD = (
+    RAW_H5AD_DIR / "221024LimbCellranger3annotated_filtered_adjusted_skm_lineage_raw_counts_20260817.h5ad"
 )
 
-MOUSE_H5AD = Path(
-    "/PATH/to/raw_h5ad_folder/MusMusculus_atlas_musclecells.h5ad"
+MOUSE_H5AD = (
+    RAW_H5AD_DIR / "MusMusculus_atlas_musclecells.h5ad"
 )
 
-ZEBRAFISH_H5AD = Path(
-    "/PATH/to/raw_h5ad_folder/Zebrafish_dev_atlas.h5ad"
+ZEBRAFISH_H5AD = (
+    RAW_H5AD_DIR / "Zebrafish_dev_atlas.h5ad"
 )
 
 
@@ -45,14 +49,14 @@ CONFIG = {
 
         "fasta": (
             RAW
-            / "Homo_sapiens.GRCh38.Ensembl93.cdna.all.fa.gz"
+            / "Homo_sapiens.GRCh38.GENCODEv32.transcripts.fa.gz"
         ),
 
-        "fasta_format": "ensembl",
+        "fasta_format": "gencode",
 
         "output": (
             OUT
-            / "human.GRCh38.Ensembl93.samap.fa"
+            / "human.GRCh38.GENCODEv32.samap.fa"
         ),
     },
 
@@ -175,9 +179,12 @@ def parse_ensembl_header(header):
 
 def parse_gencode_header(header):
     """
-    GENCODE transcript FASTA style:
+    GENCODE transcript FASTA style (human and mouse):
 
-    >ENSMUST....|ENSMUSG....|...
+    >ENST....|ENSG....|...   or   >ENSMUST....|ENSMUSG....|...
+
+    PAR_Y copies (ENSG...._PAR_Y) keep their suffix and therefore never
+    match a dataset gene ID; the 10x reference masks them.
     """
 
     first = header.split()[0]
@@ -195,9 +202,10 @@ def parse_gencode_header(header):
         fields[1]
     )
 
-    if not gene_id.startswith(
-        "ENSMUSG"
-    ):
+    if re.match(
+        r"^ENS[A-Z]*G\d+$",
+        gene_id,
+    ) is None:
         return None, None
 
     return transcript_id, gene_id
@@ -223,8 +231,10 @@ def load_gene_table(species, h5ad_file):
 
     if species == "hu":
 
+        # Ensembl gene IDs are in var['Accession'];
+        # var_names are the gene symbols used as SAMap names.
         gene_id = pd.Series(
-            adata.var["gene_ids"].astype(str).values
+            adata.var["Accession"].astype(str).values
         )
 
         gene_symbol = pd.Series(

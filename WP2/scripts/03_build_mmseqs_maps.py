@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Continue 02_build_samap_fastas.py: build mouse/zebrafish MMseqs2 maps.
+"""Continue 02_build_samap_fastas.py: build MMseqs2 maps for every species pair.
 
 Reuses the existing selected cDNA sequences and SAMap gene names unchanged.
 Run in your SAMap environment after installing MMseqs2:
@@ -8,11 +8,17 @@ Run in your SAMap environment after installing MMseqs2:
 
 Documentation: https://github.com/soedinglab/MMseqs2/wiki#translated-sequence-searching
 
+Species pairs: one SAMap folder per pair (hsmm, hsdr, mmdr), each holding
+<a>_to_<b>.txt and <b>_to_<a>.txt, as for the BLAST maps of map_genes.sh.
+Pairs whose output folder already exists are skipped, so existing maps
+(for example mmdr) are kept and only the missing pairs are computed.
+
 Identifier fix: export full FASTA headers, then take their first token. MMseqs2
 accession parsing can otherwise truncate custom names such as 'ucp3' to 'p3'.
 On failure, working files are retained in ROOT/tmp instead of being deleted.
 """
 
+from itertools import combinations
 from pathlib import Path
 import csv
 import math
@@ -21,13 +27,16 @@ import subprocess
 import tempfile
 
 
-# Same project directory and FASTA files as your scripts/notebook.
-ROOT = Path("path/to/WP2")
+# Same project directory and FASTA files as scripts 02 and 03b.
+ROOT = Path(__file__).resolve().parents[1]  # the WP2 folder (this script is in WP2/scripts/)
+# Order matters only for folder names: pairs are hsmm, hsdr, mmdr (same as the BLAST maps).
 FASTAS = {
+    "hs": ROOT / "refs/samap/human.GRCh38.GENCODEv32.samap.fa",
     "mm": ROOT / "refs/samap/mouse.GRCm38.GENCODEvM12.samap.fa",
     "dr": ROOT / "refs/samap/zebrafish.GRCz11.Ensembl116.samap.fa",
 }
-OUT = ROOT / "maps_mmseqs" / "mmdr"
+PAIRS = list(combinations(FASTAS, 2))  # [('hs', 'mm'), ('hs', 'dr'), ('mm', 'dr')]
+OUT_ROOT = ROOT / "maps_mmseqs"
 THREADS = 24
 EVALUE = 1e-6
 SENSITIVITY = 7.5
@@ -93,45 +102,63 @@ def keep_best_alignment(raw_path, output_path, query_names, target_names):
 def main():
     if shutil.which("mmseqs") is None:
         raise RuntimeError("MMseqs2 is missing; install it with the command in this script's header")
-    if OUT.exists():
-        raise FileExistsError(f"Output already exists: {OUT}; choose a different OUT for a new run")
-    names = {sid: fasta_names(path) for sid, path in FASTAS.items()}
+
+    todo = []
+    for a, b in PAIRS:
+        existing = [OUT_ROOT / f"{a}{b}", OUT_ROOT / f"{b}{a}"]
+        done = [path for path in existing if path.exists()]
+        if done:
+            print(f"{a}-{b}: {done[0]} already exists, skipped (delete it to rebuild this pair)", flush=True)
+        else:
+            todo.append((a, b))
+    if not todo:
+        print("All species pairs already have MMseqs2 maps; nothing to do.")
+        return
+
+    species = sorted({sid for pair in todo for sid in pair})
+    for sid in species:
+        if not FASTAS[sid].is_file():
+            raise FileNotFoundError(f"Missing FASTA for {sid}: {FASTAS[sid]} (run script 02 first)")
+    names = {sid: fasta_names(FASTAS[sid]) for sid in species}
+
     temporary_root = ROOT / "tmp"
     temporary_root.mkdir(parents=True, exist_ok=True)
-
-    work = Path(tempfile.mkdtemp(prefix="mmseqs_mm_dr_", dir=temporary_root))
+    work = Path(tempfile.mkdtemp(prefix="mmseqs_maps_", dir=temporary_root))
     print(f"Working directory: {work}", flush=True)
     try:
-        for sid, path in FASTAS.items():
+        for sid in species:
             # Explicit nucleotide databases: do not interpret cDNA as protein.
-            run("mmseqs", "createdb", path, work / sid, "--dbtype", 2)
+            run("mmseqs", "createdb", FASTAS[sid], work / sid, "--dbtype", 2)
 
-        for query, target in [("mm", "dr"), ("dr", "mm")]:
-            result = work / f"{query}_{target}_result"
-            raw = work / f"{query}_{target}_raw.tsv"
-            run("mmseqs", "search", work / query, work / target, result,
-                work / f"tmp_{query}_{target}",
-                "--search-type", 2, "-s", SENSITIVITY, "-e", EVALUE,
-                "--min-length", 30, "--orf-start-mode", 1, "--translation-table", 1,
-                "--max-seqs", MAX_SEQS, "--max-accept", 1000000,
-                "--max-rejected", 1000000, "-a", "--threads", THREADS)
-            run("mmseqs", "convertalis", work / query, work / target, result, raw,
-                "--search-type", 2, "--format-output", FIELDS, "--threads", THREADS)
-            keep_best_alignment(raw, work / f"{query}_to_{target}.txt",
-                                names[query], names[target])
+        for a, b in todo:
+            for query, target in [(a, b), (b, a)]:
+                result = work / f"{query}_{target}_result"
+                raw = work / f"{query}_{target}_raw.tsv"
+                run("mmseqs", "search", work / query, work / target, result,
+                    work / f"tmp_{query}_{target}",
+                    "--search-type", 2, "-s", SENSITIVITY, "-e", EVALUE,
+                    "--min-length", 30, "--orf-start-mode", 1, "--translation-table", 1,
+                    "--max-seqs", MAX_SEQS, "--max-accept", 1000000,
+                    "--max-rejected", 1000000, "-a", "--threads", THREADS)
+                run("mmseqs", "convertalis", work / query, work / target, result, raw,
+                    "--search-type", 2, "--format-output", FIELDS, "--threads", THREADS)
+                keep_best_alignment(raw, work / f"{query}_to_{target}.txt",
+                                    names[query], names[target])
 
-        # Publish the two finished maps together, separately from your BLAST maps.
-        OUT.mkdir(parents=True)
-        for filename in ("mm_to_dr.txt", "dr_to_mm.txt"):
-            shutil.copyfile(work / filename, OUT / filename)
-        with (OUT / "mmseqs_version.txt").open("w") as handle:
-            subprocess.run(["mmseqs", "version"], check=True, stdout=handle)
+            # Publish each finished pair, separately from your BLAST maps.
+            out = OUT_ROOT / f"{a}{b}"
+            out.mkdir(parents=True)
+            for filename in (f"{a}_to_{b}.txt", f"{b}_to_{a}.txt"):
+                shutil.copyfile(work / filename, out / filename)
+            with (out / "mmseqs_version.txt").open("w") as handle:
+                subprocess.run(["mmseqs", "version"], check=True, stdout=handle)
+            print(f"{a}-{b}: maps written to {out}", flush=True)
     except BaseException:
         print(f"Run interrupted or failed. Working files retained in: {work}", flush=True)
         raise
     else:
         shutil.rmtree(work)
-    print(f"Finished. SAMap f_maps: {OUT.parent}/")
+    print(f"Finished. SAMap f_maps: {OUT_ROOT}/")
 
 
 if __name__ == "__main__":

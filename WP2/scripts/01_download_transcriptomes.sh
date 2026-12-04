@@ -2,7 +2,8 @@
 
 set -euo pipefail
 
-ROOT="path/to/WP2"
+# WP2 folder (this script is in WP2/scripts/)
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 RAW="$ROOT/refs/raw"
 
 mkdir -p "$RAW"
@@ -32,15 +33,17 @@ download () {
 # ============================================================
 # HUMAN
 #
-# Human dataset:
-# refdata-cellranger-GRCh38-3.0.0
+# Human dataset analysed by SAMap:
+# 221024LimbCellranger3annotated_filtered_adjusted_skm_lineage_raw_counts_20260817.h5ad
+# 36,601 genes (var 'Accession' = Ensembl gene IDs), i.e. the 10x reference
+# refdata-gex-GRCh38-2020-A, built from GENCODE v32 (= Ensembl 98).
 #
-# 10x built this reference from Ensembl release 93.
+# GENCODE transcripts (all biotypes, including lncRNAs), as for mouse.
 # ============================================================
 
 download \
-"https://ftp.ensembl.org/pub/release-93/fasta/homo_sapiens/cdna/Homo_sapiens.GRCh38.cdna.all.fa.gz" \
-"$RAW/Homo_sapiens.GRCh38.Ensembl93.cdna.all.fa.gz"
+"https://ftp.ebi.ac.uk/pub/databases/gencode/Gencode_human/release_32/gencode.v32.transcripts.fa.gz" \
+"$RAW/Homo_sapiens.GRCh38.GENCODEv32.transcripts.fa.gz"
 
 
 # ============================================================
