@@ -76,7 +76,7 @@ Each `maps*/` folder is passed to SAMap as `f_maps`; SAMap expects one folder pe
 
 | Species | Source | Cells | Cell-type key | Time key |
 |---|---|---|---|---|
-| Human (*Homo sapiens*) | Skeletal muscle lineage of the human embryonic limb atlas (Zhang *et al.* 2024; [CZ CELLxGENE](https://cellxgene.cziscience.com/e/f7c1c579-2dc0-47e2-ba19-8165c5a0e353.cxg/)). SAMap uses a raw-count object provided by the authors, `221024LimbCellranger3annotated_filtered_adjusted_skm_lineage_raw_counts_20260817.h5ad` (*public accession of this exact object to be added*) | 12,376 | `celltype` (8 types) | `adj_stage` |
+| Human (*Homo sapiens*) | Skeletal muscle lineage of the human embryonic limb atlas (Zhang *et al.* 2024). SAMap uses a raw-count object provided by the authors, `221024LimbCellranger3annotated_filtered_adjusted_skm_lineage_raw_counts_20260817.h5ad` (*public accession of this exact object to be added*) | 12,376 | `celltype` (8 types) | `adj_stage` |
 | Mouse (*Mus musculus*) | CZ CELLxGENE collection `45d5d2c3-bc28-4814-aed6-0bb6f0e11c82`, muscle cells (Qiu *et al.* 2024), re-annotated in notebook 1 | 305,003 | `cell_type` (10 types) | `author_day` |
 | Zebrafish (*Danio rerio*) | CZ CELLxGENE collection `4ea9a90e-1dad-4c67-b1e3-8488ab7dc269`, myogenic compartment of unperturbed embryos (ZSCAPE, Saunders *et al.* 2023; *to be confirmed*) | 101,871 | `cell_type` (10 types) | `timepoint` |
 
